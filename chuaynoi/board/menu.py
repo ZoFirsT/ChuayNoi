@@ -87,7 +87,27 @@ def screen_post(app):
         สรุปแต้มเป็นแค่ตัวเลขที่โชว์ ไม่เช็กกฎ ให้ create_request ตัดสิน
     ดู: docs/05-contracts.md ข้อ 4
     """
-    raise NotImplementedError("TODO(ชุด A): screen_post")
+    display.print_header("โพสต์ขอความช่วยเหลือ")
+    title = inputs.input_text(f"หัวข้อ ({config.TITLE_MIN}-{config.TITLE_MAX} ตัวอักษร): ", config.TITLE_MIN, config.TITLE_MAX)
+    detail = inputs.input_text(f"รายละเอียด (ไม่เกิน {config.DETAIL_MAX} ตัวอักษร, เว้นว่างได้): ", config.DETAIL_MIN, config.DETAIL_MAX)
+    category = inputs.input_choice("เลือกหมวด", config.CATEGORIES)
+    reward = inputs.input_int(f"แต้มต่อคน ({config.REWARD_MIN}-{config.REWARD_MAX}): ", config.REWARD_MIN, config.REWARD_MAX)
+    slots = inputs.input_int(f"จำนวนผู้ช่วย ({config.SLOTS_MIN}-{config.SLOTS_MAX}): ", config.SLOTS_MIN, config.SLOTS_MAX)
+    minutes = inputs.input_int(f"เวลาโดยประมาณ นาที ({config.MINUTES_MIN}-{config.MINUTES_MAX}): ", config.MINUTES_MIN, config.MINUTES_MAX)
+    cost = reward * slots
+    available, held = get_balance(app, app.current_user_id)
+    print(f"สรุป: กันแต้ม {reward} x {slots} = {cost} แต้ม | ใช้ได้หลังโพสต์ {available - cost} แต้ม")
+    if not inputs.input_yes_no("ยืนยันโพสต์?"):
+        print("[i] ยกเลิกแล้ว")
+        wait_enter()
+        return
+    success, message = service.create_request(app, app.current_user_id, title, detail, category, reward, slots, minutes)
+    if success:
+        print("[OK] " + message)
+        save_and_log(app, f"CREATE_REQUEST {app.requests[-1].request_id}")
+    else:
+        print("[!] " + message)
+    wait_enter()
 
 
 def screen_my_requests(app):
