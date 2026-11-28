@@ -110,6 +110,55 @@ def screen_post(app):
     wait_enter()
 
 
+def close_from_request(app, request):
+    """ถาม y/n แล้วปิดรับประกาศที่เลือก (function ช่วย)"""
+    if not inputs.input_yes_no(f"ปิดรับ {request.request_id}?"):
+        print("[i] ยกเลิกแล้ว")
+        wait_enter()
+        return
+    success, message = service.close_request(app, app.current_user_id, request.request_id)
+    if success:
+        print("[OK] " + message)
+        save_and_log(app, f"CLOSE {request.request_id}")
+    else:
+        print("[!] " + message)
+    wait_enter()
+
+
+def approve_from_request(app, request):
+    """โชว์งานของประกาศที่เลือก แล้วยืนยันงานที่ส่งแล้ว (function ช่วย)"""
+    jobs = []
+    for engagement in app.engagements:
+        if engagement.request_id == request.request_id:
+            jobs.append(engagement)
+    if len(jobs) == 0:
+        print("[i] ยังไม่มีผู้ช่วยในประกาศนี้")
+        wait_enter()
+        return
+    rows = []
+    for number in range(1, len(jobs) + 1):
+        engagement = jobs[number - 1]
+        print(f"[i] {engagement.engagement_id}: {engagement.result}")
+        helper = app.find_user(engagement.helper_id)
+        rows.append([number, engagement.engagement_id, helper.name, engagement.status])
+    display.print_table(["ลำดับ", "รหัสงาน", "ผู้ช่วย", "status"], rows)
+    choice = inputs.input_int(f"เลือกลำดับ (0-{len(jobs)}, 0 = กลับ): ", 0, len(jobs))
+    if choice == 0:
+        return
+    engagement = jobs[choice - 1]
+    if not inputs.input_yes_no(f"ยืนยันงาน {engagement.engagement_id} และโอน {request.reward} แต้ม?"):
+        print("[i] ยกเลิกแล้ว")
+        wait_enter()
+        return
+    success, message = service.approve_work(app, app.current_user_id, engagement.engagement_id)
+    if success:
+        print("[OK] " + message)
+        save_and_log(app, f"APPROVE {engagement.engagement_id}")
+    else:
+        print("[!] " + message)
+    wait_enter()
+
+
 def screen_my_requests(app):
     """เมนู 3 ดูประกาศของฉัน แล้วยืนยันงานหรือปิดรับ
 
@@ -120,7 +169,31 @@ def screen_my_requests(app):
         0 ที่ระดับไหนก็กลับเมนูหลักทันที ไม่เช็กกฎเอง ให้ approve_work กับ close_request ตัดสิน
     ดู: docs/05-contracts.md ข้อ 4
     """
-    raise NotImplementedError("TODO(ชุด A): screen_my_requests")
+    display.print_header("งานที่ฉันโพสต์")
+    my_requests = []
+    for request in app.requests:
+        if request.owner_id == app.current_user_id:
+            my_requests.append(request)
+    if len(my_requests) == 0:
+        print("[i] ยังไม่มีประกาศของคุณ")
+        wait_enter()
+        return
+    rows = []
+    for number in range(1, len(my_requests) + 1):
+        request = my_requests[number - 1]
+        used = request.count_used_slots(app.engagements)
+        rows.append([number, request.request_id, request.title[:25], request.reward, f"{used}/{request.slots}", request.status])
+    display.print_table(["ลำดับ", "รหัส", "หัวข้อ", "แต้ม", "ใช้ไป/ทั้งหมด", "status"], rows)
+    choice = inputs.input_int(f"เลือกลำดับ (0-{len(my_requests)}, 0 = กลับ): ", 0, len(my_requests))
+    if choice == 0:
+        return
+    request = my_requests[choice - 1]
+    display.print_menu(["ยืนยันงาน", "ปิดรับ"], "กลับ")
+    action = inputs.input_int("เลือกเมนู (0-2): ", 0, 2)
+    if action == 1:
+        approve_from_request(app, request)
+    elif action == 2:
+        close_from_request(app, request)
 
 
 def screen_my_jobs(app):
