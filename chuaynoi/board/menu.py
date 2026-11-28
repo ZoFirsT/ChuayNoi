@@ -131,4 +131,30 @@ def screen_my_jobs(app):
     แก้ data: ส่งสำเร็จ save_all(app) แล้ว log "SUBMIT {engagement_id}"
     ดู: docs/05-contracts.md ข้อ 4
     """
-    raise NotImplementedError("TODO(ชุด A): screen_my_jobs")
+    display.print_header("งานที่ฉันรับช่วย")
+    jobs = []
+    for engagement in app.engagements:
+        if engagement.helper_id == app.current_user_id:
+            jobs.append(engagement)
+    if len(jobs) == 0:
+        print("[i] ยังไม่มีงานที่คุณรับ")
+        wait_enter()
+        return
+    rows = []
+    for number in range(1, len(jobs) + 1):
+        engagement = jobs[number - 1]
+        request = app.find_request(engagement.request_id)
+        rows.append([number, engagement.engagement_id, engagement.request_id, request.title[:25], request.reward, engagement.status])
+    display.print_table(["ลำดับ", "รหัสงาน", "รหัสประกาศ", "หัวข้อ", "แต้ม", "status"], rows)
+    choice = inputs.input_int(f"เลือกลำดับ (0-{len(jobs)}, 0 = กลับ): ", 0, len(jobs))
+    if choice == 0:
+        return
+    engagement = jobs[choice - 1]
+    result = inputs.input_text("ผลงาน (ข้อความหรือลิงก์): ", config.RESULT_MIN, config.RESULT_MAX)
+    success, message = service.submit_work(app, app.current_user_id, engagement.engagement_id, result)
+    if success:
+        print("[OK] " + message)
+        save_and_log(app, f"SUBMIT {engagement.engagement_id}")
+    else:
+        print("[!] " + message)
+    wait_enter()
