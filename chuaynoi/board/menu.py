@@ -14,6 +14,20 @@ from chuaynoi.core import storage
 from chuaynoi.ui import display, inputs
 from chuaynoi.wallet.service import get_balance
 
+SORT_LABELS = ("ใหม่สุด", "แต้มมากไปน้อย", "แต้มน้อยไปมาก", "ใช้เวลาน้อยสุด")
+
+
+def wait_enter():
+    """รอผู้ใช้กด Enter ก่อนกลับเมนูหลัก (function ช่วย)"""
+    input("กด Enter เพื่อกลับเมนูหลัก")
+
+
+def save_and_log(app, action):
+    """บันทึกไฟล์ แล้วจด log ของคนที่ login อยู่ (function ช่วย)"""
+    if not storage.save_all(app):
+        print("[!] บันทึกไฟล์ไม่สำเร็จ ถ้าเปิดไฟล์ใน Excel ค้างไว้ให้ปิดก่อน")
+    storage.append_log(app.current_user_id, action)
+
 
 def screen_board(app):
     """เมนู 1 ดูบอร์ดประกาศ แล้วสมัครช่วยประกาศที่เลือก
@@ -25,7 +39,42 @@ def screen_board(app):
         ถ้าไม่มีประกาศตรงเงื่อนไข แสดง [i] แล้วกลับ
     ดู: docs/05-contracts.md ข้อ 4
     """
-    raise NotImplementedError("TODO(ชุด A): screen_board")
+    display.print_header("ดูบอร์ดประกาศ / ค้นหา")
+    keyword = inputs.input_text("คำค้น (เว้นว่างได้): ", 0, config.TITLE_MAX)
+    category = inputs.input_choice("เลือกหมวด", ("ทุกหมวด",) + config.CATEGORIES)
+    if category == "ทุกหมวด":
+        category = ""
+    min_reward = inputs.input_int(f"แต้มขั้นต่ำ (0-{config.REWARD_MAX}): ", 0, config.REWARD_MAX)
+    sort_label = inputs.input_choice("เรียงตาม", SORT_LABELS)
+    sort_by = search.SORT_OPTIONS[SORT_LABELS.index(sort_label)]
+    results = search.search_requests(app.requests, keyword, category, min_reward, True, sort_by)
+    if len(results) == 0:
+        print("[i] ไม่พบประกาศที่ตรงเงื่อนไข")
+        wait_enter()
+        return
+    rows = []
+    for number in range(1, len(results) + 1):
+        request = results[number - 1]
+        free = request.slots - request.count_used_slots(app.engagements)
+        rows.append([number, request.request_id, request.title[:25], request.reward, free, request.minutes])
+    display.print_table(["ลำดับ", "รหัส", "หัวข้อ", "แต้ม", "ที่ว่าง", "นาที"], rows)
+    choice = inputs.input_int(f"เลือกลำดับ (0-{len(results)}, 0 = กลับ): ", 0, len(results))
+    if choice == 0:
+        return
+    request = results[choice - 1]
+    print(f"[i] {request.title}")
+    print(f"[i] {request.detail}")
+    if not inputs.input_yes_no(f"สมัครช่วย {request.request_id}?"):
+        print("[i] ยกเลิกแล้ว")
+        wait_enter()
+        return
+    success, message = service.apply_to_request(app, app.current_user_id, request.request_id)
+    if success:
+        print("[OK] " + message)
+        save_and_log(app, f"APPLY {request.request_id} {app.engagements[-1].engagement_id}")
+    else:
+        print("[!] " + message)
+    wait_enter()
 
 
 def screen_post(app):
